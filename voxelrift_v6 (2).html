@@ -1,0 +1,1643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VOXELRIFT</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#000;overflow:hidden;font-family:'Courier New',monospace;}
+#canvas{display:block;width:100vw;height:100vh;cursor:none;}
+
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10;display:none;}
+#crosshair{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:22px;height:22px;}
+#crosshair::before,#crosshair::after{content:'';position:absolute;background:rgba(255,255,255,0.9);}
+#crosshair::before{width:2px;height:100%;left:50%;transform:translateX(-50%);}
+#crosshair::after{width:100%;height:2px;top:50%;transform:translateY(-50%);}
+#coords{position:absolute;top:10px;left:10px;color:rgba(255,255,255,0.8);font-size:11px;line-height:1.8;background:rgba(0,0,0,0.45);padding:6px 10px;border-radius:4px;text-shadow:0 1px 2px #000;}
+#biome-pill{position:absolute;top:10px;left:50%;transform:translateX(-50%);color:#fff;font-size:12px;font-weight:bold;letter-spacing:2px;background:rgba(0,0,0,0.5);padding:4px 16px;border-radius:20px;text-shadow:0 1px 3px #000;}
+#daynight{position:absolute;top:10px;right:165px;font-size:20px;}
+
+/* Minimap */
+#minimap{position:absolute;top:10px;right:10px;width:144px;height:144px;border:2px solid rgba(255,255,255,0.3);border-radius:6px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,0.7);}
+#mmCanvas{display:block;}
+#compass{position:absolute;top:162px;right:10px;width:144px;text-align:center;color:rgba(255,255,255,0.85);font-size:12px;font-weight:bold;letter-spacing:2px;text-shadow:0 1px 3px #000;}
+
+/* Stats */
+#stats-bar{position:absolute;bottom:72px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:4px;align-items:center;}
+.pip-row{display:flex;gap:3px;}
+.pip{width:13px;height:13px;border-radius:2px;border:1px solid rgba(0,0,0,0.6);box-shadow:inset 0 1px 0 rgba(255,255,255,0.2);}
+.pip.hp{background:#c00;}.pip.food{background:#a64;}.pip.off{background:#2a2a2a;}
+
+/* Hotbar */
+#hotbar{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;gap:3px;}
+.hslot{width:52px;height:52px;background:rgba(0,0,0,0.6);border:2px solid rgba(255,255,255,0.2);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:22px;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,0.5);position:relative;}
+.hslot.active{border-color:#fff;background:rgba(255,255,255,0.15);}
+.hslot .count{position:absolute;bottom:2px;right:4px;font-size:9px;color:#ddd;text-shadow:0 1px 2px #000;}
+
+/* Dungeon warning */
+#dg-warn{position:absolute;top:38%;left:50%;transform:translate(-50%,-50%);text-align:center;opacity:0;transition:opacity 0.4s;pointer-events:none;}
+#dg-warn.show{opacity:1;}
+#dg-warn .tier-name{font-size:32px;font-weight:900;letter-spacing:4px;}
+#dg-warn .tier-sub{font-size:13px;color:rgba(255,255,255,0.65);margin-top:3px;}
+
+/* Enter dungeon prompt */
+#enter-prompt{position:absolute;top:60%;left:50%;transform:translate(-50%,-50%);text-align:center;opacity:0;transition:opacity 0.3s;pointer-events:none;}
+#enter-prompt.show{opacity:1;}
+#enter-prompt .ep-key{font-size:22px;font-weight:900;letter-spacing:3px;color:#ffd700;text-shadow:0 0 12px #ff8800;}
+#enter-prompt .ep-sub{font-size:12px;color:rgba(255,255,255,0.6);margin-top:4px;letter-spacing:1px;}
+
+/* Waypoint */
+#waypoint{position:absolute;text-align:center;pointer-events:none;opacity:0;transition:opacity 0.3s;}
+#waypoint.visible{opacity:1;}
+#wp-arrow{font-size:24px;display:block;transition:transform 0.08s;}
+#wp-label{font-size:11px;font-weight:bold;letter-spacing:2px;text-shadow:0 1px 4px #000;margin-top:2px;}
+#wp-dist{font-size:10px;text-shadow:0 1px 3px #000;}
+
+/* World-space beacon */
+#wp-beacon{position:absolute;pointer-events:none;transform:translate(-50%,-100%);text-align:center;display:none;}
+#wp-beacon .bi{font-size:28px;animation:bob 1.2s ease-in-out infinite;}
+#wp-beacon .bt{font-size:10px;color:#ffd700;font-weight:bold;letter-spacing:1px;text-shadow:0 1px 3px #000;}
+@keyframes bob{0%,100%{transform:translateY(0);}50%{transform:translateY(-7px);}}
+
+/* Controls hint */
+#ctrl-hint{position:absolute;bottom:72px;left:10px;color:rgba(255,255,255,0.35);font-size:9px;line-height:1.9;background:rgba(0,0,0,0.3);padding:5px 9px;border-radius:4px;}
+#mp-panel{position:absolute;bottom:72px;right:10px;background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.15);border-radius:5px;padding:8px 12px;color:rgba(255,255,255,0.75);font-size:10px;min-width:130px;pointer-events:all;}
+#mp-panel h4{font-size:10px;letter-spacing:1px;margin-bottom:6px;color:#adf;}
+#peer-list{font-size:10px;color:#8cf;}
+
+/* Dungeon mode banner */
+#dungeon-banner{position:absolute;top:0;left:0;right:0;pointer-events:all;background:rgba(0,0,0,0.7);border-bottom:2px solid rgba(255,80,80,0.4);padding:8px 20px;display:none;align-items:center;justify-content:space-between;}
+#dungeon-banner.show{display:flex;}
+#db-title{color:#f88;font-size:13px;font-weight:bold;letter-spacing:3px;}
+#db-tier{color:#ffd700;font-size:11px;letter-spacing:2px;}
+#db-leave{background:#400;border:1px solid #f44;color:#faa;padding:5px 16px;border-radius:4px;cursor:pointer;font-family:monospace;font-size:11px;letter-spacing:2px;pointer-events:all;}
+#db-leave:hover{background:#600;}
+
+/* Inventory */
+#inventory{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,0.75);display:none;align-items:center;justify-content:center;pointer-events:all;}
+#inventory.open{display:flex;}
+#inv-box{background:#1a1a1a;border:2px solid rgba(255,255,255,0.2);border-radius:8px;padding:20px;width:480px;box-shadow:0 8px 40px rgba(0,0,0,0.8);position:relative;}
+#inv-box h3{color:#ddd;font-size:14px;letter-spacing:3px;text-align:center;margin-bottom:16px;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:10px;}
+.inv-section{margin-bottom:14px;}
+.inv-section label{color:rgba(255,255,255,0.4);font-size:10px;letter-spacing:2px;display:block;margin-bottom:6px;}
+.inv-grid{display:grid;grid-template-columns:repeat(9,1fr);gap:3px;}
+.inv-slot{width:100%;aspect-ratio:1;background:#111;border:1px solid rgba(255,255,255,0.12);border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer;position:relative;transition:background 0.1s;}
+.inv-slot:hover{background:#2a2a2a;border-color:rgba(255,255,255,0.35);}
+.inv-slot.selected{border-color:#7df;background:#112233;}
+.inv-slot .icount{position:absolute;bottom:1px;right:3px;font-size:8px;color:#aaa;}
+#inv-close{display:block;margin:12px auto 0;background:#234;border:1px solid #46a;color:#adf;padding:6px 24px;border-radius:4px;cursor:pointer;font-family:monospace;font-size:11px;letter-spacing:2px;}
+#inv-close:hover{background:#345;}
+#inv-tooltip{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:#000;border:1px solid rgba(255,255,255,0.2);color:#eee;font-size:10px;padding:4px 8px;border-radius:3px;white-space:nowrap;pointer-events:none;display:none;}
+
+/* Loading */
+#loading{position:fixed;inset:0;z-index:300;background:#060a0f;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;}
+#loading h2{color:#7df;font-size:28px;letter-spacing:6px;}
+#pbar{width:320px;height:5px;background:rgba(255,255,255,0.08);border-radius:3px;overflow:hidden;}
+#pfill{height:100%;background:linear-gradient(90deg,#36f,#7df);transition:width 0.2s;width:0%;}
+#load-txt{color:rgba(255,255,255,0.35);font-size:11px;letter-spacing:2px;}
+
+/* Menu */
+#menu{position:fixed;inset:0;z-index:200;background:linear-gradient(150deg,#080d18 0%,#0c180d 55%,#180810 100%);display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;}
+#menu h1{font-size:58px;font-weight:900;letter-spacing:10px;color:#fff;text-shadow:0 0 50px rgba(80,200,255,0.4),0 2px 0 #000;margin-bottom:6px;}
+#menu .tag{color:rgba(255,255,255,0.4);font-size:12px;letter-spacing:4px;margin-bottom:14px;}
+.mbtn{padding:13px 46px;font-size:15px;letter-spacing:3px;background:rgba(255,255,255,0.07);color:#fff;border:2px solid rgba(255,255,255,0.25);border-radius:4px;cursor:pointer;font-family:monospace;font-weight:bold;text-transform:uppercase;transition:all 0.15s;}
+.mbtn:hover{background:rgba(255,255,255,0.15);border-color:rgba(255,255,255,0.6);}
+.mbtn.primary{border-color:rgba(80,200,255,0.55);color:#7df;}
+.mbtn.primary:hover{background:rgba(80,200,255,0.12);}
+#mp-setup{display:none;text-align:center;gap:8px;flex-direction:column;align-items:center;background:rgba(255,255,255,0.04);padding:16px 24px;border-radius:6px;border:1px solid rgba(255,255,255,0.1);}
+#my-pid{color:#7df;font-size:12px;letter-spacing:2px;}
+#join-pid{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);color:#fff;padding:7px 12px;border-radius:4px;font-family:monospace;font-size:12px;width:240px;}
+
+/* Death */
+#death-screen{position:fixed;inset:0;z-index:250;background:rgba(100,0,0,0.88);display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#fff;}
+#death-screen h2{font-size:54px;font-weight:900;letter-spacing:6px;}
+#death-screen p{color:rgba(255,255,255,0.5);}
+
+/* Transition flash */
+#transition{position:fixed;inset:0;z-index:500;background:#000;opacity:0;pointer-events:none;transition:opacity 0.4s;}
+#dmg-flash{position:fixed;inset:0;pointer-events:none;z-index:40;background:transparent;transition:background 0.15s;}
+#dmg-flash.hit{background:rgba(200,0,0,0.28);}
+</style>
+</head>
+<body>
+
+<div id="loading"><h2>VOXELRIFT</h2><div id="pbar"><div id="pfill"></div></div><div id="load-txt">INITIALIZING...</div></div>
+
+<div id="menu">
+  <h1>VOXELRIFT</h1>
+  <div class="tag">EXPLORE · SURVIVE · DESCEND</div>
+  <button class="mbtn primary" onclick="startGame()">PLAY SOLO</button>
+  <button class="mbtn" onclick="document.getElementById('mp-setup').style.display='flex'">MULTIPLAYER</button>
+  <div id="mp-setup">
+    <div style="color:rgba(255,255,255,0.5);font-size:11px;margin-bottom:8px">Copy this URL to another tab — same world, same seed</div>
+    <div id="my-pid" style="color:#7df;font-size:10px;letter-spacing:1px;word-break:break-all;max-width:320px;text-align:center;margin-bottom:10px"></div>
+    <button class="mbtn primary" onclick="copyUrl()" style="padding:8px 28px;font-size:12px">📋 COPY URL</button>
+    <button class="mbtn primary" onclick="startGame()" style="padding:8px 28px;font-size:12px;margin-top:6px">HOST &amp; PLAY</button>
+  </div>
+</div>
+
+<canvas id="canvas"></canvas>
+
+<div id="hud">
+  <div id="crosshair"></div>
+  <div id="daynight">☀️</div>
+  <div id="coords">X:0 Y:0 Z:0</div>
+  <div id="biome-pill">PLAINS</div>
+
+  <!-- Dungeon mode top bar -->
+  <div id="dungeon-banner">
+    <div id="db-title">⚔ DUNGEON</div>
+    <div id="db-tier">TIER 1 — NOVICE</div>
+    <button id="db-leave" onclick="leaveDungeon()">LEAVE DUNGEON</button>
+  </div>
+
+  <div id="dg-warn">
+    <div class="tier-name" id="dg-tier-txt">⚠ DUNGEON TIER 1</div>
+    <div class="tier-sub">DANGER AHEAD — PROCEED WITH CAUTION</div>
+  </div>
+
+  <div id="enter-prompt">
+    <div class="ep-key">[F] ENTER DUNGEON</div>
+    <div class="ep-sub" id="ep-tier-txt">TIER 1 — NOVICE</div>
+  </div>
+
+  <div id="waypoint">
+    <div id="wp-arrow">▲</div>
+    <div id="wp-label">SPAWN DUNGEON</div>
+    <div id="wp-dist">0m</div>
+  </div>
+
+  <div id="minimap"><canvas id="mmCanvas" width="144" height="144"></canvas></div>
+  <div id="compass">N</div>
+  <div id="wp-beacon"><div class="bi">🏰</div><div class="bt">SPAWN DUNGEON</div></div>
+
+  <div id="stats-bar">
+    <div class="pip-row" id="hp-pips"></div>
+    <div class="pip-row" id="food-pips"></div>
+  </div>
+  <div id="hotbar">
+    <div class="hslot active" data-i="0">🪓<span class="count">×1</span></div>
+    <div class="hslot" data-i="1">⛏<span class="count">×1</span></div>
+    <div class="hslot" data-i="2">🗡<span class="count">×1</span></div>
+    <div class="hslot" data-i="3">🍖<span class="count">×8</span></div>
+    <div class="hslot" data-i="4">🪨<span class="count">×64</span></div>
+    <div class="hslot" data-i="5">🌿<span class="count">×32</span></div>
+    <div class="hslot" data-i="6">🔦<span class="count">×1</span></div>
+    <div class="hslot" data-i="7">🧱<span class="count">×64</span></div>
+    <div class="hslot" data-i="8">🗺<span class="count">×1</span></div>
+  </div>
+  <div id="ctrl-hint">
+    WASD — Move &nbsp;|&nbsp; SPACE — Jump<br>
+    MOUSE — Look &nbsp;|&nbsp; 1-9 — Hotbar<br>
+    LMB — Break &nbsp;|&nbsp; RMB — Place<br>
+    E — Inventory &nbsp;|&nbsp; F — Enter Dungeon
+  </div>
+  <div id="mp-panel"><h4>⚡ ONLINE</h4><div id="peer-list">Solo</div></div>
+</div>
+
+<div id="inventory">
+  <div id="inv-box">
+    <h3>INVENTORY</h3>
+    <div class="inv-section"><label>EQUIPMENT</label><div class="inv-grid" id="equip-grid"></div></div>
+    <div class="inv-section"><label>ITEMS</label><div class="inv-grid" id="item-grid"></div></div>
+    <div class="inv-section"><label>HOTBAR</label><div class="inv-grid" id="hbar-grid"></div></div>
+    <button id="inv-close" onclick="closeInventory()">CLOSE  [E]</button>
+    <div id="inv-tooltip"></div>
+  </div>
+</div>
+
+<div id="death-screen">
+  <h2>YOU DIED</h2>
+  <p>The dungeon claimed another soul.</p>
+  <button class="mbtn primary" onclick="respawn()">RESPAWN</button>
+</div>
+
+<div id="win-screen" style="position:fixed;inset:0;z-index:260;display:none;flex-direction:column;align-items:center;justify-content:center;gap:20px;color:#fff;background:radial-gradient(ellipse at center,rgba(255,200,0,0.3) 0%,rgba(0,0,0,0.95) 70%);">
+  <div style="font-size:60px">🏆</div>
+  <h2 id="win-title" style="font-size:48px;font-weight:900;letter-spacing:6px;color:#ffd700;text-shadow:0 0 30px #ff8800">DUNGEON CLEARED!</h2>
+  <p id="win-sub" style="color:rgba(255,215,0,0.7);font-size:16px;letter-spacing:3px"></p>
+  <p style="color:rgba(255,255,255,0.4);font-size:12px">Returning to overworld...</p>
+</div>
+
+<canvas id="particle-canvas" style="position:fixed;inset:0;z-index:255;pointer-events:none;display:none"></canvas>
+
+<div id="transition"></div>
+<div id="dmg-flash"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  VOXELRIFT v5
+//  - Dungeon transition system (enter/leave with world save)
+//  - Proper door geometry (frame + planks, not portal)
+//  - Syntax clean, single coherent file
+// ═══════════════════════════════════════════════════════════════
+
+// ── Constants ─────────────────────────────────────────────────
+const WORLD_SIZE  = 100000;
+const CHUNK_SIZE  = 16;
+const MAX_Y       = 84;
+const WATER_LEVEL = 12;
+const SEA_LEVEL   = 14;
+const RENDER_DIST = 200;
+const CR_DIST     = Math.ceil(RENDER_DIST / CHUNK_SIZE) + 1;
+const IDX         = (x,z,y) => (x*CHUNK_SIZE+z)*(MAX_Y+4)+y;
+const IDX_SIZE    = CHUNK_SIZE*CHUNK_SIZE*(MAX_Y+4);
+
+// ── Noise ──────────────────────────────────────────────────────
+class Noise {
+  constructor(seed=1){
+    const p=Array.from({length:256},(_,i)=>i);
+    let s=(seed*1664525+1013904223)>>>0;
+    for(let i=255;i>0;i--){s=(s*1664525+1013904223)>>>0;const j=s%(i+1);[p[i],p[j]]=[p[j],p[i]];}
+    this.p=new Uint8Array(512);
+    for(let i=0;i<512;i++) this.p[i]=p[i&255];
+  }
+  _f(t){return t*t*t*(t*(t*6-15)+10);}
+  _l(a,b,t){return a+t*(b-a);}
+  _g(h,x,y){h&=3;return(h<2?x:-x)+(h===0||h===3?y:-y);}
+  get(x,y){
+    const X=Math.floor(x)&255,Y=Math.floor(y)&255;
+    x-=Math.floor(x);y-=Math.floor(y);
+    const u=this._f(x),v=this._f(y);
+    const A=this.p[X]+Y,Bv=this.p[X+1]+Y;
+    return this._l(this._l(this._g(this.p[A],x,y),this._g(this.p[Bv],x-1,y),u),
+                   this._l(this._g(this.p[A+1],x,y-1),this._g(this.p[Bv+1],x-1,y-1),u),v);
+  }
+  fbm(x,y,oct=4,per=0.5,lac=2.0){
+    let v=0,a=1,f=1,m=0;
+    for(let i=0;i<oct;i++){v+=this.get(x*f,y*f)*a;m+=a;a*=per;f*=lac;}
+    return v/m;
+  }
+}
+
+// ── Block IDs ──────────────────────────────────────────────────
+const B={
+  AIR:0,GRASS:1,DIRT:2,STONE:3,SAND:4,WATER:5,
+  WOOD:6,LEAVES:7,SNOW:8,ICE:9,GRAVEL:10,
+  BEDROCK:11,COAL:12,IRON:13,
+  DUN_WALL:14,DUN_FLOOR:15,
+  // Door blocks: frame pieces vs plank fill — one per tier
+  DOOR1:16,DOOR2:17,DOOR3:18,DOOR4:19,DOOR5:20,
+  DOOR6:21,DOOR7:22,DOOR8:23,DOOR9:24,DOOR10:25,
+  DOOR_PLANK:26,   // dark wood fill in door opening
+  LAVA:27,OBSIDIAN:28,MOSSY:29,CACTUS:30
+};
+
+// Tier frame colors (stone/metal tones matching difficulty)
+const DOOR_FRAME_COLORS=[
+  [0x4a7a4a,0x3a6a3a,0x5a8a5a], // T1 mossy green stone
+  [0x5a7a3a,0x4a6a2a,0x6a8a4a], // T2 weathered green
+  [0x8a8a30,0x7a7a20,0x9a9a40], // T3 yellow-bronze
+  [0x9a7a20,0x8a6a10,0xaa8a30], // T4 gold-orange
+  [0x9a5a10,0x8a4a00,0xaa6a20], // T5 burnt orange
+  [0x9a3010,0x8a2000,0xaa4020], // T6 red stone
+  [0x8a1010,0x7a0000,0x9a2020], // T7 blood red
+  [0x6a10aa,0x5a00aa,0x7a20ba], // T8 purple void
+  [0x4a008a,0x3a007a,0x5a009a], // T9 deep void
+  [0x101010,0x080808,0x181818], // T10 obsidian black
+];
+
+// Plank fill colors per tier
+const DOOR_PLANK_COLORS=[
+  [0x2a3a2a,0x1a2a1a,0x3a4a3a],
+  [0x2a3a1a,0x1a2a0a,0x3a4a2a],
+  [0x3a3a10,0x2a2a00,0x4a4a20],
+  [0x3a2a10,0x2a1a00,0x4a3a20],
+  [0x3a1a08,0x2a0a00,0x4a2a10],
+  [0x3a0808,0x2a0000,0x4a1010],
+  [0x2a0808,0x1a0000,0x3a1010],
+  [0x200830,0x100020,0x301040],
+  [0x100020,0x080010,0x180030],
+  [0x080808,0x040404,0x101010],
+];
+
+const DOOR_NAMES=['NOVICE','APPRENTICE','JOURNEYMAN','VETERAN','EXPERT','MASTER','GRANDMASTER','LEGEND','MYTHIC','INFERNAL'];
+
+const BCOLOR={
+  [B.GRASS]:  [0x5c8c3e,0x4a7c2c,0x6a9c4e],
+  [B.DIRT]:   [0x8b6340,0x7a5230,0x9c7450],
+  [B.STONE]:  [0x808080,0x6e6e6e,0x929292],
+  [B.SAND]:   [0xd4b86a,0xc4a85a,0xe4c87a],
+  [B.WATER]:  [0x2060aa,0x1a50a0,0x3070ba],
+  [B.WOOD]:   [0x6b4c2a,0x5b3c1a,0x7b5c3a],
+  [B.LEAVES]: [0x2a6a1a,0x1a5a0a,0x3a7a2a],
+  [B.SNOW]:   [0xe8eef5,0xd8dee5,0xf0f5ff],
+  [B.ICE]:    [0x9dbfdf,0x8dafcf,0xadcfef],
+  [B.GRAVEL]: [0x8a8070,0x7a7060,0x9a9080],
+  [B.BEDROCK]:[0x282828,0x1a1a1a,0x363636],
+  [B.COAL]:   [0x3c3c48,0x2c2c38,0x4c4c58],
+  [B.IRON]:   [0x9a7a6a,0x8a6a5a,0xaa8a7a],
+  [B.DUN_WALL]:[0x3a2a1c,0x2a1c10,0x4a3a28],
+  [B.DUN_FLOOR]:[0x1e1e20,0x141416,0x282828],
+  [B.DOOR_PLANK]:[0x1a120a,0x120c04,0x221a10],
+  [B.LAVA]:   [0xff4400,0xee3300,0xff6600],
+  [B.OBSIDIAN]:[0x18081c,0x100010,0x201028],
+  [B.MOSSY]:  [0x5a6a4a,0x4a5a3a,0x6a7a5a],
+  [B.CACTUS]: [0x286828,0x1a5818,0x387838],
+};
+
+function isDoor(b){return b>=B.DOOR1&&b<=B.DOOR10;}
+function doorTier(b){return b-B.DOOR1+1;}
+
+// ── WorldGen ───────────────────────────────────────────────────
+class WorldGen {
+  constructor(seed){
+    this.seed=seed;
+    this.hN=new Noise(seed);
+    this.bN=new Noise(seed+1337);
+    this.oN=new Noise(seed+2674);
+    this.tN=new Noise(seed+9999);
+    this.dN=new Noise(seed+5555);
+    this.cache=new Map();
+  }
+  edgeFactor(wx,wz){return Math.max(Math.abs(wx),Math.abs(wz))/(WORLD_SIZE/2);}
+  baseHeight(wx,wz){
+    const nx=wx/260,nz=wz/260;
+    let h=this.hN.fbm(nx,nz,5,0.45,2.0);
+    const ridge=1-Math.abs(this.hN.fbm(nx*0.3+500,nz*0.3+500,2,0.4,2));
+    h=h*0.88+ridge*0.12;
+    h=h*0.5+0.5;
+    return Math.floor(h*(MAX_Y*0.42)+4);
+  }
+  getBiome(wx,wz){
+    if(this.edgeFactor(wx,wz)>0.85) return 'VOID_EDGE';
+    const bx=wx/400,bz=wz/400;
+    const temp=this.bN.fbm(bx,bz,3,0.5,2)*0.5+0.5;
+    const mois=this.bN.fbm(bx+100,bz+100,3,0.5,2)*0.5+0.5;
+    if(temp<0.22) return mois>0.4?'TUNDRA':'SNOW_PLAINS';
+    if(temp>0.78) return mois<0.3?'DESERT':'JUNGLE';
+    if(mois>0.65) return 'FOREST';
+    if(mois<0.22) return 'PLAINS';
+    const bh=this.baseHeight(wx,wz);
+    if(bh>44) return 'MOUNTAINS';
+    if(bh<SEA_LEVEL+2) return 'RIVER';
+    return 'PLAINS';
+  }
+  surfaceH(wx,wz){
+    const b=this.getBiome(wx,wz);
+    let h=this.baseHeight(wx,wz);
+    const ef=this.edgeFactor(wx,wz);
+    if(b==='VOID_EDGE') h=Math.floor(h*(1-(ef-0.85)/0.15));
+    if(b==='DESERT'||b==='PLAINS') h=Math.min(h,22);
+    if(b==='MOUNTAINS') h=Math.max(h,24);
+    return Math.max(2,h);
+  }
+  topBlock(biome,h){
+    if(biome==='DESERT') return B.SAND;
+    if(biome==='SNOW_PLAINS'||biome==='TUNDRA') return B.SNOW;
+    if(biome==='VOID_EDGE') return B.BEDROCK;
+    if(h<=SEA_LEVEL+1) return B.SAND;
+    return B.GRASS;
+  }
+  subBlock(biome){return biome==='DESERT'?B.SAND:B.DIRT;}
+
+  generateChunk(cx,cz){
+    const key=`${cx},${cz}`;
+    if(this.cache.has(key)) return this.cache.get(key);
+    const data=new Uint8Array(IDX_SIZE);
+    for(let x=0;x<CHUNK_SIZE;x++){
+      for(let z=0;z<CHUNK_SIZE;z++){
+        const wx=cx*CHUNK_SIZE+x,wz=cz*CHUNK_SIZE+z;
+        const biome=this.getBiome(wx,wz);
+        const surfH=this.surfaceH(wx,wz);
+        for(let y=0;y<=Math.max(surfH,WATER_LEVEL);y++){
+          let block=B.AIR;
+          if(y===0) block=B.BEDROCK;
+          else if(y<=surfH){
+            if(y===surfH) block=this.topBlock(biome,surfH);
+            else if(y>=surfH-3) block=this.subBlock(biome);
+            else if(y<5) block=B.BEDROCK;
+            else{
+              const ov=this.oN.get(wx/9+y/12,wz/9+y/12);
+              if(ov>0.70&&y<22) block=B.COAL;
+              else if(ov>0.76&&y<16) block=B.IRON;
+              else block=B.STONE;
+            }
+          } else if(y<=WATER_LEVEL) block=B.WATER;
+          data[IDX(x,z,y)]=block;
+        }
+        // Trees
+        if(surfH>SEA_LEVEL&&(biome==='FOREST'||biome==='PLAINS'||biome==='JUNGLE')){
+          const tv=this.tN.get(wx/5,wz/5);
+          if(tv>0.72&&x>=2&&x<=CHUNK_SIZE-3&&z>=2&&z<=CHUNK_SIZE-3){
+            const th=biome==='JUNGLE'?8:5;
+            for(let ty=1;ty<=th;ty++) data[IDX(x,z,surfH+ty)]=B.WOOD;
+            for(let lx=-2;lx<=2;lx++) for(let lz=-2;lz<=2;lz++) for(let ly=th-1;ly<=th+1;ly++){
+              const bx2=x+lx,bz2=z+lz;
+              if(bx2<0||bx2>=CHUNK_SIZE||bz2<0||bz2>=CHUNK_SIZE) continue;
+              if(Math.abs(lx)+Math.abs(lz)+Math.abs(ly-th)<4&&data[IDX(bx2,bz2,surfH+ly)]===B.AIR)
+                data[IDX(bx2,bz2,surfH+ly)]=B.LEAVES;
+            }
+          }
+        }
+        // Cactus
+        if(biome==='DESERT'&&surfH>SEA_LEVEL&&this.tN.get(wx/7+200,wz/7+200)>0.80){
+          data[IDX(x,z,surfH+1)]=B.CACTUS;
+          data[IDX(x,z,surfH+2)]=B.CACTUS;
+        }
+        // Snow cap
+        if(biome==='MOUNTAINS'&&surfH>36){
+          data[IDX(x,z,surfH)]=B.SNOW;
+          if(surfH>42) data[IDX(x,z,surfH-1)]=B.SNOW;
+        }
+      }
+    }
+    // Dungeon entrance
+    const dn=this.dN.get(cx/4,cz/4);
+    if(dn>0.70){
+      const tier=Math.max(1,Math.min(10,Math.ceil((dn-0.70)/0.030*10)));
+      this._carveDungeon(data,cx,cz,tier);
+    }
+    const chunk={data,cx,cz};
+    this.cache.set(key,chunk);
+    return chunk;
+  }
+
+  // Carve a dungeon entrance with a proper DOOR (frame + plank fill)
+  _carveDungeon(data,cx,cz,tier){
+    const lx=7,lz=7;
+    let surfH=0;
+    for(let y=MAX_Y;y>=1;y--){
+      if(data[IDX(lx,lz,y)]!==B.AIR){surfH=y;break;}
+    }
+    if(surfH<6) return;
+
+    const frameB=B.DOOR1+(tier-1);
+
+    // ── Door structure ──────────────────────────────────────
+    // 4-wide x 4-tall door opening at lx,lz .. lx+3,lz
+    // Frame: left post, right post, lintel (top bar), threshold (bottom)
+    // Fill: plank blocks in the opening
+
+    const doorW=4, doorH=4;
+    const doorX=lx-1; // door left post at lx-1, opening lx..lx+doorW-1
+
+    // Left post (full height)
+    for(let dy=0;dy<=doorH;dy++) data[IDX(doorX,lz,surfH+dy)]=frameB;
+    // Right post
+    for(let dy=0;dy<=doorH;dy++) data[IDX(doorX+doorW+1,lz,surfH+dy)]=frameB;
+    // Lintel (top crossbar)
+    for(let dx=0;dx<=doorW+1;dx++) data[IDX(doorX+dx,lz,surfH+doorH)]=frameB;
+    // Side pillar decorations (horizontal bars at 1/3 and 2/3 height)
+    data[IDX(doorX,  lz,surfH+1)]=frameB;
+    data[IDX(doorX+doorW+1,lz,surfH+1)]=frameB;
+    data[IDX(doorX,  lz,surfH+2)]=frameB;
+    data[IDX(doorX+doorW+1,lz,surfH+2)]=frameB;
+
+    // Door fill — plank blocks (solid door appearance, pushed 1 back in z)
+    for(let dx=1;dx<=doorW;dx++){
+      for(let dy=1;dy<doorH;dy++){
+        // Door panels — alternate plank vs frame for visual interest
+        const isPanelEdge=(dx===1||dx===doorW||dy===1||dy===doorH-1);
+        data[IDX(doorX+dx,lz,surfH+dy)]=isPanelEdge?frameB:B.DOOR_PLANK;
+      }
+    }
+
+    // Clear one block in front of door (don't block approach)
+    for(let dy=1;dy<doorH;dy++){
+      for(let dx=1;dx<=doorW;dx++){
+        if(lz-1>=0) data[IDX(doorX+dx,lz-1,surfH+dy)]=B.AIR;
+      }
+    }
+
+    // Stone platform around entrance
+    for(let bx=Math.max(0,doorX-1);bx<=Math.min(CHUNK_SIZE-1,doorX+doorW+2);bx++){
+      for(let bz=Math.max(0,lz-3);bz<=Math.min(CHUNK_SIZE-1,lz+1);bz++){
+        data[IDX(bx,bz,surfH)]=B.DUN_FLOOR;
+      }
+    }
+
+    // Wall torches (small marker blocks on either side of door)
+    if(doorX-1>=0){
+      data[IDX(doorX-1,lz,surfH+2)]=frameB;
+    }
+
+    // Store dungeon entrance metadata in chunk
+    // (used for transition detection)
+  }
+}
+
+// ── Dungeon Interior Generator ──────────────────────────────────
+// Full dungeon with rooms, parkour sections, and end-goal crystal
+const DUN_SIZE = 80;
+const DUN_H    = 36;
+const DUNK     = (x,z,y) => (x*DUN_SIZE+z)*DUN_H+y;
+
+// Special block for the win crystal — reuse IRON color but track separately
+const CRYSTAL_POS = {x:72, z:40, y:4}; // world-space in dungeon coords
+
+function generateDungeonInterior(tier){
+  const W=DUN_SIZE,D=DUN_SIZE,H=DUN_H;
+  const data=new Uint8Array(W*D*H).fill(B.DUN_WALL);
+
+  // ── helpers ───────────────────────────────────────────────
+  function set(x,z,y,b){if(x>=0&&x<W&&z>=0&&z<D&&y>=0&&y<H)data[DUNK(x,z,y)]=b;}
+  function get(x,z,y){if(x<0||x>=W||z<0||z>=D||y<0||y>=H)return B.AIR;return data[DUNK(x,z,y)];}
+
+  function carveBox(x,z,y,w,d,h){
+    for(let rx=x;rx<x+w;rx++)for(let rz=z;rz<z+d;rz++)for(let ry=y;ry<y+h;ry++)set(rx,rz,ry,B.AIR);
+  }
+  function floorRect(x,z,w,d,fY){
+    for(let rx=x;rx<x+w;rx++)for(let rz=z;rz<z+d;rz++){set(rx,rz,fY,B.DUN_FLOOR);for(let ay=fY+1;ay<fY+5&&ay<H;ay++)set(rx,rz,ay,B.AIR);}
+  }
+  function corridor(x1,z1,x2,z2,fY){
+    let cx=x1,cz=z1;
+    while(cx!==x2){cx+=cx<x2?1:-1;floorRect(cx,cz,1,1,fY);}
+    while(cz!==z2){cz+=cz<z2?1:-1;floorRect(cx,cz,1,1,fY);}
+  }
+
+  // ── Entry hall (floor at y=1) ──────────────────────────────
+  floorRect(2,32,10,8,1);       // entry platform
+
+  // ── Room 1 — Basic hall ───────────────────────────────────
+  floorRect(14,30,12,10,1);
+  corridor(11,36,14,36,1);
+
+  // ── Parkour section 1 — stepping stones over a gap ────────
+  // Gap from x=26..35, floor drops away (lava or void depending on tier)
+  for(let px=27;px<=35;px+=2){
+    floorRect(px,35,2,2,1);  // floating platform
+  }
+  if(tier>=3) for(let rx=26;rx<=36;rx++)for(let rz=33;rz<=38;rz++)set(rx,rz,0,tier>=6?B.LAVA:B.DUN_FLOOR);
+  floorRect(36,33,8,8,1);   // landing zone
+
+  // ── Room 2 — Mid chamber with pillars ─────────────────────
+  corridor(26,37,36,37,1);
+  // Pillars
+  for(let py=1;py<=4;py++){set(39,36,py,B.DUN_WALL);set(42,36,py,B.DUN_WALL);set(39,39,py,B.DUN_WALL);set(42,39,py,B.DUN_WALL);}
+
+  // ── Parkour section 2 — ascending staircase gaps ──────────
+  // Platforms that rise in height — requires running jumps
+  const pkBase=1;
+  const pkSteps=[[46,36,1],[48,35,2],[50,34,3],[52,33,4],[54,32,4],[56,33,3],[58,34,2],[60,35,2]];
+  for(const [px,pz,ph] of pkSteps){
+    floorRect(px,pz,2,2,ph);
+    if(tier>=5) set(px,pz,ph+1,B.AIR); // clear headspace
+  }
+  // Lava below parkour in mid+ tiers
+  if(tier>=4){
+    for(let rx=45;rx<=62;rx++)for(let rz=31;rz<=38;rz++)set(rx,rz,0,B.LAVA);
+  }
+
+  // ── Room 3 — Pre-boss chamber ─────────────────────────────
+  floorRect(62,33,10,8,2);
+  corridor(61,36,62,36,2);
+  // Mossy walls
+  for(let py=3;py<=6;py++){set(62,33,py,B.MOSSY);set(71,33,py,B.MOSSY);set(62,40,py,B.MOSSY);set(71,40,py,B.MOSSY);}
+
+  // ── Parkour section 3 (high tier only) — narrow beams ─────
+  if(tier>=6){
+    for(let rx=44;rx<=62;rx+=3) floorRect(rx,37,1,1,3);
+  }
+
+  // ── Final room — Boss / Win Crystal ───────────────────────
+  floorRect(66,35,12,6,2);  // boss room floor
+  // Crystal platform (raised 2)
+  floorRect(70,38,3,3,4);
+  // Crystal itself — IRON block glowing at center  (we detect this in game loop)
+  set(71,39,5,B.IRON);  // crystal block — win trigger
+  set(71,39,6,B.IRON);
+  // Pillars around crystal
+  for(let py=3;py<=7;py++){
+    set(70,38,py,B.MOSSY);set(73,38,py,B.MOSSY);
+    set(70,41,py,B.MOSSY);set(73,41,py,B.MOSSY);
+  }
+  // Ceiling hole above crystal (for dramatic light)
+  for(let py=7;py<H;py++) set(71,39,py,B.AIR);
+
+  // Lava pits in boss room for high tiers
+  if(tier>=5){
+    for(let rx=67;rx<=77;rx++)for(let rz=36;rz<=40;rz++){
+      if(rx<70||rx>72||rz<38||rz>40) set(rx,rz,2,B.LAVA);
+    }
+  }
+  // Obsidian walls in tier 8+
+  if(tier>=8){
+    for(let rx=66;rx<=78;rx++)for(let rz=35;rz<=41;rz++){
+      if(get(rx,rz,2)===B.DUN_WALL) set(rx,rz,2,B.OBSIDIAN);
+    }
+  }
+
+  // Scatter mossy stone throughout for atmosphere
+  for(let i=0;i<40;i++){
+    const rx=Math.floor(Math.random()*W),rz=Math.floor(Math.random()*D);
+    if(get(rx,rz,1)===B.DUN_WALL) set(rx,rz,1,B.MOSSY);
+  }
+
+  return {data,W,D,H,tier,
+    // Crystal world-space position (relative to dungeon offset)
+    crystalX:71,crystalZ:39,crystalY:5};
+}
+
+// ── Dungeon Chunk Builder ──────────────────────────────────────
+// Maps dungeon interior data into chunk-shaped pieces for the mesher
+function buildDungeonChunks(dunData,scene){
+  const {data,W,D,H}=dunData;
+  const chunks=new Map();
+
+  // Build one mega-chunk mesh for the whole dungeon interior
+  // using a flat world-space offset
+  const DOFF_X=-W/2, DOFF_Z=-D/2; // center dungeon around 0,0
+
+  const FACES=[
+    {d:[0,1,0],bright:1.0, corners:[[0,1,1],[1,1,1],[1,1,0],[0,1,0]]},
+    {d:[0,-1,0],bright:0.5,corners:[[0,0,0],[1,0,0],[1,0,1],[0,0,1]]},
+    {d:[1,0,0], bright:0.8,corners:[[1,0,0],[1,1,0],[1,1,1],[1,0,1]]},
+    {d:[-1,0,0],bright:0.7,corners:[[0,0,1],[0,1,1],[0,1,0],[0,0,0]]},
+    {d:[0,0,1], bright:0.75,corners:[[1,0,1],[1,1,1],[0,1,1],[0,0,1]]},
+    {d:[0,0,-1],bright:0.65,corners:[[0,0,0],[0,1,0],[1,1,0],[1,0,0]]},
+  ];
+
+  const buckets=new Map();
+  const gb=(x,z,y)=>{
+    if(x<0||x>=W||z<0||z>=D||y<0||y>=H) return B.AIR;
+    return data[DUNK(x,z,y)];
+  };
+
+  for(let y=0;y<H;y++){
+    for(let z=0;z<D;z++){
+      for(let x=0;x<W;x++){
+        const b=gb(x,z,y);
+        if(b===B.AIR) continue;
+        let colors=BCOLOR[b];
+        if(!colors) colors=[0x888888,0x888888,0x888888];
+        for(let fi=0;fi<6;fi++){
+          const f=FACES[fi];
+          const nx2=x+f.d[0],ny2=y+f.d[1],nz2=z+f.d[2];
+          const nb=gb(nx2,nz2,ny2);
+          if(b===B.LAVA){
+            if(nb!==B.AIR) continue;
+          } else {
+            if(nb!==B.AIR&&nb!==B.WATER&&nb!==B.LAVA) continue;
+          }
+          const ci=(x+y+z)%3;
+          const raw=colors[ci]||colors[0];
+          const br=f.bright;
+          const r=((raw>>16)&0xff)/255*br;
+          const g=((raw>>8)&0xff)/255*br;
+          const bl2=(raw&0xff)/255*br;
+          const key=`${Math.round(r*8)}_${Math.round(g*8)}_${Math.round(bl2*8)}`;
+          if(!buckets.has(key)) buckets.set(key,{col:[r,g,bl2],pos:[],idx:[],n:0});
+          const bk=buckets.get(key);
+          const base=bk.n;
+          for(const c of f.corners) bk.pos.push(DOFF_X+x+c[0],y+c[1],DOFF_Z+z+c[2]);
+          bk.idx.push(base,base+1,base+2,base,base+2,base+3);
+          bk.n+=4;
+        }
+      }
+    }
+  }
+
+  const meshes=[];
+  for(const [,bk] of buckets){
+    if(!bk.pos.length) continue;
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(bk.pos,3));
+    geo.setIndex(bk.idx);
+    geo.computeVertexNormals();
+    const mat=new THREE.MeshLambertMaterial({color:new THREE.Color(bk.col[0],bk.col[1],bk.col[2])});
+    const m=new THREE.Mesh(geo,mat);
+    m.frustumCulled=true;
+    scene.add(m);
+    meshes.push(m);
+  }
+  return meshes;
+}
+
+// ── Chunk Mesher (world) ───────────────────────────────────────
+class ChunkMesher {
+  static build(chunkData,scene){
+    const {data,cx,cz}=chunkData;
+    const gb=(x,z,y)=>{
+      if(x<0||x>=CHUNK_SIZE||z<0||z>=CHUNK_SIZE||y<0||y>MAX_Y+2) return B.AIR;
+      return data[IDX(x,z,y)];
+    };
+    const FACES=[
+      {d:[0,1,0], bright:1.0, corners:[[0,1,1],[1,1,1],[1,1,0],[0,1,0]]},
+      {d:[0,-1,0],bright:0.55,corners:[[0,0,0],[1,0,0],[1,0,1],[0,0,1]]},
+      {d:[1,0,0], bright:0.82,corners:[[1,0,0],[1,1,0],[1,1,1],[1,0,1]]},
+      {d:[-1,0,0],bright:0.72,corners:[[0,0,1],[0,1,1],[0,1,0],[0,0,0]]},
+      {d:[0,0,1], bright:0.78,corners:[[1,0,1],[1,1,1],[0,1,1],[0,0,1]]},
+      {d:[0,0,-1],bright:0.68,corners:[[0,0,0],[0,1,0],[1,1,0],[1,0,0]]},
+    ];
+    const buckets=new Map();
+    const owx=cx*CHUNK_SIZE,owz=cz*CHUNK_SIZE;
+    for(let y=0;y<=MAX_Y+1;y++){
+      for(let z=0;z<CHUNK_SIZE;z++){
+        for(let x=0;x<CHUNK_SIZE;x++){
+          const b=gb(x,z,y);
+          if(b===B.AIR) continue;
+          const isWater=(b===B.WATER);
+          let colors=BCOLOR[b];
+          if(!colors){
+            if(isDoor(b)){
+              const t=doorTier(b)-1;
+              colors=DOOR_FRAME_COLORS[t];
+            } else colors=[0x888888,0x888888,0x888888];
+          }
+          for(let fi=0;fi<6;fi++){
+            const f=FACES[fi];
+            const nx2=x+f.d[0],ny2=y+f.d[1],nz2=z+f.d[2];
+            const nb=gb(nx2,nz2,ny2);
+            if(isWater){if(nb===B.WATER)continue;if(f.d[1]===1&&nb!==B.AIR)continue;}
+            else{if(nb!==B.AIR&&nb!==B.WATER)continue;}
+            const ci=(x+y+z)%3;
+            const raw=colors[ci]||colors[0];
+            const br=f.bright;
+            const r=((raw>>16)&0xff)/255*br;
+            const g=((raw>>8)&0xff)/255*br;
+            const bl=((raw)&0xff)/255*br;
+            const key=(isWater?'w':'s')+`_${Math.round(r*8)}_${Math.round(g*8)}_${Math.round(bl*8)}`;
+            if(!buckets.has(key)) buckets.set(key,{col:[r,g,bl],isWater,pos:[],idx:[],n:0});
+            const bk=buckets.get(key);
+            const base=bk.n;
+            for(const c of f.corners) bk.pos.push(owx+x+c[0],y+c[1],owz+z+c[2]);
+            bk.idx.push(base,base+1,base+2,base,base+2,base+3);
+            bk.n+=4;
+          }
+        }
+      }
+    }
+    const meshes=[];
+    for(const [,bk] of buckets){
+      if(!bk.pos.length) continue;
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(bk.pos,3));
+      geo.setIndex(bk.idx);
+      geo.computeVertexNormals();
+      const mat=new THREE.MeshLambertMaterial({
+        color:new THREE.Color(bk.col[0],bk.col[1],bk.col[2]),
+        transparent:bk.isWater,opacity:bk.isWater?0.62:1.0
+      });
+      const m=new THREE.Mesh(geo,mat);
+      m.frustumCulled=true;
+      scene.add(m);
+      meshes.push(m);
+    }
+    return meshes;
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  GAME STATE
+// ══════════════════════════════════════════════════════════════
+let scene,camera,renderer,worldGen;
+let loadedChunks=new Map();
+let mmCtx;
+
+const GRAVITY=-22,JUMP_VEL=8,WALK_SPD=5.5,PL_HEIGHT=1.8;
+
+let pl={x:200,y:40,z:200,vx:0,vy:0,vz:0,yaw:0,pitch:0,grounded:false,health:20,maxHealth:20,food:20,maxFood:20,alive:true,hotbar:0};
+let keys={};
+let locked=false;
+let invOpen=false;
+let gameRunning=false;
+let dayTime=0;
+let frameN=0;
+// Shared seed via URL hash — copy the URL to a second tab for multiplayer
+let seed;
+if(location.hash&&location.hash.length>1){
+  seed=parseInt(location.hash.slice(1))||Math.floor(Math.random()*99999);
+} else {
+  seed=parseInt(localStorage.getItem('voxelrift_seed')||'0')||Math.floor(Math.random()*99999);
+  localStorage.setItem('voxelrift_seed',seed);
+  location.hash='#'+seed;
+}
+let spawnDungeon=null;
+
+// Dungeon state
+let inDungeon=false;
+let dungeonMeshes=[];
+let dungeonData=null;
+let dungeonEntryInfo=null; // {wx,wz,wy,tier} — the entrance we came from
+let savedWorldChunks=null; // saved loadedChunks snapshot
+let savedPlayerPos=null;
+
+const INV_ITEMS=[
+  {icon:'🪓',name:'Axe',stack:1},{icon:'⛏',name:'Pickaxe',stack:1},
+  {icon:'🗡',name:'Sword',stack:1},{icon:'🍖',name:'Food',stack:8},
+  {icon:'🪨',name:'Stone',stack:64},{icon:'🌿',name:'Leaves',stack:32},
+  {icon:'🔦',name:'Torch',stack:16},{icon:'🧱',name:'Brick',stack:64},
+  {icon:'🗺',name:'Map',stack:1},{icon:'🪵',name:'Wood',stack:32},
+  {icon:'🌾',name:'Wheat',stack:16},{icon:'💎',name:'Diamond',stack:4},
+  {icon:'🏹',name:'Bow',stack:1},{icon:'🛡',name:'Shield',stack:1},
+  {icon:'🧪',name:'Potion',stack:8},{icon:'🔑',name:'Key',stack:3},
+  {icon:'💣',name:'Bomb',stack:4},{icon:'🧲',name:'Magnet',stack:1},
+];
+
+let myId='P'+Math.random().toString(36).slice(2,8).toUpperCase();
+document.getElementById('my-pid').textContent=location.href;
+function copyUrl(){navigator.clipboard.writeText(location.href).then(()=>alert('URL copied! Paste in another tab to join.'));}
+
+// ── Three.js init ──────────────────────────────────────────────
+function initThree(){
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x87ceeb);
+  scene.fog=new THREE.Fog(0x87ceeb,80,RENDER_DIST);
+  camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.05,RENDER_DIST+60);
+  renderer=new THREE.WebGLRenderer({canvas:document.getElementById('canvas'),antialias:false});
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  scene.add(new THREE.AmbientLight(0xffffff,0.55));
+  const sun=new THREE.DirectionalLight(0xfff8e7,1.1);
+  sun.position.set(200,300,150);
+  scene.add(sun);
+  window.addEventListener('resize',()=>{
+    camera.aspect=innerWidth/innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth,innerHeight);
+  });
+}
+
+// ── Block access ───────────────────────────────────────────────
+function chunkKey(cx,cz){return `${cx},${cz}`;}
+
+function getBlock(wx,wy,wz){
+  if(inDungeon) return getDungeonBlock(wx,wy,wz);
+  const iy=Math.floor(wy);
+  if(iy<0) return B.BEDROCK;
+  if(iy>MAX_Y+2) return B.AIR;
+  const cx=Math.floor(wx/CHUNK_SIZE),cz=Math.floor(wz/CHUNK_SIZE);
+  const cd=worldGen.cache.get(chunkKey(cx,cz));
+  if(!cd) return B.AIR;
+  const lx=((Math.floor(wx)%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE;
+  const lz=((Math.floor(wz)%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE;
+  return cd.data[IDX(lx,lz,iy)];
+}
+
+function getDungeonBlock(wx,wy,wz){
+  if(!dungeonData) return B.AIR;
+  const {data,W,D,H}=dungeonData;
+  const x=Math.floor(wx+W/2),z=Math.floor(wz+D/2),y=Math.floor(wy);
+  if(x<0||x>=W||z<0||z>=D||y<0||y>=H) return B.AIR;
+  return data[DUNK(x,z,y)];
+}
+
+function isSolid(x,y,z){
+  const b=getBlock(x,y,z);
+  return b!==B.AIR&&b!==B.WATER&&b!==B.LAVA;
+}
+
+function setBlock(wx,wy,wz,type){
+  if(inDungeon) return; // no building in dungeons
+  const iy=Math.floor(wy);
+  if(iy<0||iy>MAX_Y+2) return;
+  const cx=Math.floor(wx/CHUNK_SIZE),cz=Math.floor(wz/CHUNK_SIZE);
+  const key=chunkKey(cx,cz);
+  const cd=worldGen.cache.get(key);
+  if(!cd) return;
+  const lx=((Math.floor(wx)%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE;
+  const lz=((Math.floor(wz)%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE;
+  cd.data[IDX(lx,lz,iy)]=type;
+  const lc=loadedChunks.get(key);
+  if(lc){
+    for(const m of lc.meshes){scene.remove(m);m.geometry.dispose();m.material.dispose();}
+    lc.meshes=ChunkMesher.build(cd,scene);
+  }
+}
+
+// ── Chunk streaming ────────────────────────────────────────────
+function updateChunks(){
+  if(inDungeon) return;
+  const pcx=Math.floor(pl.x/CHUNK_SIZE),pcz=Math.floor(pl.z/CHUNK_SIZE);
+  for(const [key,lc] of loadedChunks){
+    if(Math.abs(lc.cx-pcx)>CR_DIST+2||Math.abs(lc.cz-pcz)>CR_DIST+2){
+      for(const m of lc.meshes){scene.remove(m);m.geometry.dispose();m.material.dispose();}
+      loadedChunks.delete(key);
+    }
+  }
+  let built=0;
+  for(let d=0;d<=CR_DIST&&built<3;d++){
+    for(let dx=-d;dx<=d&&built<3;dx++){
+      for(let dz=-d;dz<=d&&built<3;dz++){
+        if(Math.abs(dx)!==d&&Math.abs(dz)!==d) continue;
+        if(dx*dx+dz*dz>CR_DIST*CR_DIST) continue;
+        const cx=pcx+dx,cz=pcz+dz;
+        const key=chunkKey(cx,cz);
+        if(!loadedChunks.has(key)){
+          const cd=worldGen.generateChunk(cx,cz);
+          loadedChunks.set(key,{cx,cz,meshes:ChunkMesher.build(cd,scene)});
+          built++;
+        }
+      }
+    }
+  }
+}
+
+// ── Physics ────────────────────────────────────────────────────
+function updatePhysics(dt){
+  if(!pl.alive) return;
+  const sy=Math.sin(pl.yaw),cy=Math.cos(pl.yaw);
+  let mx=0,mz=0;
+  if(keys['KeyW']||keys['ArrowUp'])    {mx-=sy;mz-=cy;}
+  if(keys['KeyS']||keys['ArrowDown'])  {mx+=sy;mz+=cy;}
+  if(keys['KeyA']||keys['ArrowLeft'])  {mx-=cy;mz+=sy;}
+  if(keys['KeyD']||keys['ArrowRight']) {mx+=cy;mz-=sy;}
+  const ml=Math.sqrt(mx*mx+mz*mz);
+  if(ml>0){mx/=ml;mz/=ml;}
+  pl.vx=mx*WALK_SPD; pl.vz=mz*WALK_SPD;
+  if(keys['Space']&&pl.grounded){pl.vy=JUMP_VEL;pl.grounded=false;}
+  pl.vy+=GRAVITY*dt;
+  if(pl.vy<-35)pl.vy=-35;
+  const hw=0.3,eps=0.001;
+  // X
+  pl.x+=pl.vx*dt;
+  for(let dy=0;dy<2;dy++){
+    const fy=Math.floor(pl.y+dy*0.9+eps);
+    if(pl.vx>0&&isSolid(pl.x+hw,fy,pl.z)){pl.x=Math.floor(pl.x+hw)-hw-eps;pl.vx=0;}
+    else if(pl.vx<0&&isSolid(pl.x-hw,fy,pl.z)){pl.x=Math.floor(pl.x-hw)+1+hw+eps;pl.vx=0;}
+  }
+  // Z
+  pl.z+=pl.vz*dt;
+  for(let dy=0;dy<2;dy++){
+    const fy=Math.floor(pl.y+dy*0.9+eps);
+    if(pl.vz>0&&isSolid(pl.x,fy,pl.z+hw)){pl.z=Math.floor(pl.z+hw)-hw-eps;pl.vz=0;}
+    else if(pl.vz<0&&isSolid(pl.x,fy,pl.z-hw)){pl.z=Math.floor(pl.z-hw)+1+hw+eps;pl.vz=0;}
+  }
+  // Y
+  pl.y+=pl.vy*dt;
+  if(pl.vy<0){
+    const footY=pl.y-eps;
+    if(isSolid(pl.x-hw+eps,footY,pl.z-hw+eps)||isSolid(pl.x+hw-eps,footY,pl.z-hw+eps)||
+       isSolid(pl.x-hw+eps,footY,pl.z+hw-eps)||isSolid(pl.x+hw-eps,footY,pl.z+hw-eps)){
+      pl.y=Math.floor(pl.y)+1;pl.vy=0;pl.grounded=true;
+    } else {pl.grounded=false;}
+  } else if(pl.vy>0){
+    const headY=pl.y+PL_HEIGHT+eps;
+    if(isSolid(pl.x,headY,pl.z)){pl.y=Math.floor(headY)-PL_HEIGHT-eps;pl.vy=0;}
+  }
+  if(!inDungeon){
+    const H2=WORLD_SIZE/2-1;
+    pl.x=Math.max(-H2,Math.min(H2,pl.x));
+    pl.z=Math.max(-H2,Math.min(H2,pl.z));
+  }
+  if(pl.y<-15){pl.health-=5;pl.x=200;pl.z=200;pl.y=60;pl.vy=0;if(pl.health<=0)die();}
+  camera.position.set(pl.x,pl.y+PL_HEIGHT,pl.z);
+  camera.rotation.order='YXZ';
+  camera.rotation.y=pl.yaw;
+  camera.rotation.x=pl.pitch;
+}
+
+// ── Input ──────────────────────────────────────────────────────
+const canvas=document.getElementById('canvas');
+canvas.addEventListener('click',()=>{if(gameRunning&&!invOpen)canvas.requestPointerLock();});
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===canvas;});
+document.addEventListener('mousemove',e=>{
+  if(!locked||!gameRunning||invOpen)return;
+  pl.yaw-=e.movementX*0.0022;
+  pl.pitch-=e.movementY*0.0022;
+  pl.pitch=Math.max(-Math.PI/2+0.01,Math.min(Math.PI/2-0.01,pl.pitch));
+});
+document.addEventListener('keydown',e=>{
+  keys[e.code]=true;
+  if(e.code==='KeyE'&&gameRunning){invOpen?closeInventory():openInventory();e.preventDefault();}
+  if(e.code==='KeyF'&&gameRunning&&!invOpen) tryEnterDungeon();
+  if(e.code==='Escape'&&gameRunning&&!invOpen)document.exitPointerLock();
+  if(!invOpen){const n=parseInt(e.code.replace('Digit',''))-1;if(!isNaN(n)&&n>=0&&n<=8)setHotbar(n);}
+});
+document.addEventListener('keyup',e=>{keys[e.code]=false;});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+
+function setHotbar(n){
+  pl.hotbar=n;
+  document.querySelectorAll('.hslot').forEach((s,i)=>s.classList.toggle('active',i===n));
+}
+
+// ── Block interaction ──────────────────────────────────────────
+function raycast(){
+  const dir=new THREE.Vector3(0,0,-1).applyEuler(camera.rotation).normalize();
+  let rx=camera.position.x,ry=camera.position.y,rz=camera.position.z;
+  let px=rx,py=ry,pz=rz;
+  for(let i=0;i<60;i++){
+    rx+=dir.x*0.1;ry+=dir.y*0.1;rz+=dir.z*0.1;
+    const bx=Math.floor(rx),by=Math.floor(ry),bz=Math.floor(rz);
+    if(isSolid(bx,by,bz)) return {hit:true,bx,by,bz,px:Math.floor(px),py:Math.floor(py),pz:Math.floor(pz)};
+    px=rx;py=ry;pz=rz;
+  }
+  return {hit:false};
+}
+document.addEventListener('mousedown',e=>{
+  if(!gameRunning||!locked||invOpen||inDungeon) return;
+  const r=raycast();
+  if(!r.hit) return;
+  if(e.button===0) setBlock(r.bx,r.by,r.bz,B.AIR);
+  else if(e.button===2){
+    const pBlocks=[B.WOOD,B.STONE,B.DIRT,B.SAND,B.GRASS,B.LEAVES,B.GRAVEL,B.OBSIDIAN,B.SNOW];
+    setBlock(r.px,r.py,r.pz,pBlocks[pl.hotbar]||B.STONE);
+  }
+});
+
+// ── Dungeon transition ─────────────────────────────────────────
+let nearDungeonInfo=null; // set by checkDungeonProximity each frame
+
+function tryEnterDungeon(){
+  if(!nearDungeonInfo||inDungeon) return;
+  enterDungeon(nearDungeonInfo);
+}
+
+async function enterDungeon(info){
+  // Fade out
+  const tr=document.getElementById('transition');
+  tr.style.opacity='1';
+  await new Promise(r=>setTimeout(r,450));
+
+  // Save world state
+  savedWorldChunks=new Map(loadedChunks);
+  savedPlayerPos={x:pl.x,y:pl.y,z:pl.z,yaw:pl.yaw,pitch:pl.pitch};
+  dungeonEntryInfo=info;
+
+  // Clear world meshes from scene (but keep chunk data)
+  for(const [,lc] of loadedChunks){
+    for(const m of lc.meshes) scene.remove(m);
+  }
+  loadedChunks.clear();
+
+  // Generate dungeon interior
+  dungeonData=generateDungeonInterior(info.tier);
+
+  // Set dungeon scene
+  scene.background=new THREE.Color(0x0a0608);
+  scene.fog=new THREE.Fog(0x0a0608,20,80);
+
+  // Build dungeon meshes
+  dungeonMeshes=buildDungeonChunks(dungeonData,scene);
+
+  // Dungeon lighting — ambient + multiple torches + crystal glow
+  const dungAmb=new THREE.AmbientLight(0x221a14,0.8);
+  scene.add(dungAmb);
+  dungeonMeshes.push(dungAmb);
+  // Torch lights along the path
+  const torchPositions=[
+    [-32,3,-4],[-18,3,-4],[0,3,-4],[14,3,-4],[28,3,0],[28,3,-4]
+  ];
+  for(const [tx,ty,tz] of torchPositions){
+    const tl=new THREE.PointLight(0xff6a00,1.5,18);
+    tl.position.set(tx,ty,tz);
+    scene.add(tl);dungeonMeshes.push(tl);
+  }
+  // Crystal glow at end
+  const {crystalX,crystalZ,crystalY,W,D}=dungeonData;
+  const cGlow=new THREE.PointLight(0x00ffcc,3,20);
+  cGlow.position.set(crystalX-W/2,crystalY+2,crystalZ-D/2);
+  scene.add(cGlow);dungeonMeshes.push(cGlow);
+
+  // Place player at dungeon entrance (entry hall)
+  pl.x=-(dungeonData.W/2)+5;
+  pl.z=0;   // entry hall is at z=32..40 in dungeon space → world z = 32-D/2 = -8
+  pl.z=-(dungeonData.D/2)+36;
+  pl.y=4;
+  pl.vy=0;
+  pl.grounded=false;
+
+  inDungeon=true;
+
+  // Update banner
+  document.getElementById('dungeon-banner').classList.add('show');
+  document.getElementById('db-tier').textContent=`TIER ${info.tier} — ${DOOR_NAMES[info.tier-1]}`;
+
+  // Fade in
+  tr.style.transition='opacity 0.4s';
+  tr.style.opacity='0';
+  canvas.requestPointerLock();
+}
+
+async function leaveDungeon(){
+  if(!inDungeon) return;
+  const tr=document.getElementById('transition');
+  tr.style.transition='opacity 0.4s';
+  tr.style.opacity='1';
+  await new Promise(r=>setTimeout(r,450));
+
+  // Remove dungeon meshes
+  for(const m of dungeonMeshes){
+    scene.remove(m);
+    if(m.geometry) m.geometry.dispose();
+    if(m.material) m.material.dispose();
+  }
+  dungeonMeshes=[];
+  dungeonData=null;
+  inDungeon=false;
+
+  // Restore world sky
+  scene.background=new THREE.Color(0x87ceeb);
+  scene.fog=new THREE.Fog(0x87ceeb,80,RENDER_DIST);
+
+  // Restore saved chunks back into scene
+  loadedChunks=savedWorldChunks||new Map();
+  for(const [,lc] of loadedChunks){
+    for(const m of lc.meshes) scene.add(m);
+  }
+  savedWorldChunks=null;
+
+  // Place player just outside the dungeon entrance (in front of door)
+  if(dungeonEntryInfo){
+    pl.x=dungeonEntryInfo.wx;
+    pl.z=dungeonEntryInfo.wz-4; // step back from door
+    pl.y=dungeonEntryInfo.wy+2;
+    pl.yaw=Math.PI; // face away from door
+  } else if(savedPlayerPos){
+    pl.x=savedPlayerPos.x;pl.y=savedPlayerPos.y;pl.z=savedPlayerPos.z;
+    pl.yaw=savedPlayerPos.yaw;pl.pitch=savedPlayerPos.pitch;
+  }
+  pl.vy=0;pl.grounded=false;
+
+  document.getElementById('dungeon-banner').classList.remove('show');
+  dungeonEntryInfo=null;
+
+  tr.style.opacity='0';
+  canvas.requestPointerLock();
+}
+
+// ── Crystal / Win condition ────────────────────────────────────
+let dungeonWon=false;
+
+function checkCrystal(){
+  if(!inDungeon||!dungeonData||dungeonWon) return;
+  const {crystalX,crystalZ,crystalY,W,D}=dungeonData;
+  // Crystal world position
+  const cx=crystalX-W/2, cz=crystalZ-D/2, cy=crystalY;
+  const dist=Math.sqrt((pl.x-cx)**2+(pl.z-cz)**2+(pl.y-cy)**2);
+  if(dist<3) winDungeon();
+}
+
+async function winDungeon(){
+  if(dungeonWon) return;
+  dungeonWon=true;
+  document.exitPointerLock();
+
+  // Show win screen
+  const ws=document.getElementById('win-screen');
+  const tier=dungeonEntryInfo?dungeonEntryInfo.tier:1;
+  document.getElementById('win-title').textContent=`TIER ${tier} CLEARED!`;
+  document.getElementById('win-sub').textContent=`${DOOR_NAMES[tier-1].toUpperCase()} DUNGEON CONQUERED`;
+  ws.style.display='flex';
+
+  // Particle explosion
+  startExplosion();
+
+  // Wait then leave
+  await new Promise(r=>setTimeout(r,4000));
+  ws.style.display='none';
+  stopExplosion();
+  dungeonWon=false;
+  await leaveDungeon();
+}
+
+// Particle system for explosion
+let particleAnim=null;
+let particles=[];
+
+function startExplosion(){
+  const pc=document.getElementById('particle-canvas');
+  pc.style.display='block';
+  pc.width=innerWidth; pc.height=innerHeight;
+  const ctx=pc.getContext('2d');
+  particles=[];
+  const colors=['#ff4400','#ff8800','#ffcc00','#ffffff','#ff0044','#00ffcc','#ffd700'];
+  for(let i=0;i<200;i++){
+    const angle=Math.random()*Math.PI*2;
+    const speed=2+Math.random()*8;
+    particles.push({
+      x:innerWidth/2+( Math.random()-0.5)*200,
+      y:innerHeight/2+(Math.random()-0.5)*100,
+      vx:Math.cos(angle)*speed,
+      vy:Math.sin(angle)*speed-4,
+      life:1, decay:0.008+Math.random()*0.015,
+      size:3+Math.random()*8,
+      col:colors[Math.floor(Math.random()*colors.length)]
+    });
+  }
+  let last=performance.now();
+  function frame(now){
+    const dt=Math.min((now-last)/16,3);last=now;
+    ctx.clearRect(0,0,pc.width,pc.height);
+    let alive=false;
+    for(const p of particles){
+      p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=0.15*dt; p.life-=p.decay*dt;
+      if(p.life<=0) continue;
+      alive=true;
+      ctx.globalAlpha=p.life;
+      ctx.fillStyle=p.col;
+      ctx.beginPath();ctx.arc(p.x,p.y,p.size*p.life,0,Math.PI*2);ctx.fill();
+    }
+    ctx.globalAlpha=1;
+    if(alive) particleAnim=requestAnimationFrame(frame);
+    else stopExplosion();
+  }
+  particleAnim=requestAnimationFrame(frame);
+}
+
+function stopExplosion(){
+  if(particleAnim){cancelAnimationFrame(particleAnim);particleAnim=null;}
+  const pc=document.getElementById('particle-canvas');
+  pc.style.display='none';
+  particles=[];
+}
+function openInventory(){
+  invOpen=true;
+  document.getElementById('inventory').classList.add('open');
+  document.exitPointerLock();
+  buildInventoryUI();
+}
+function closeInventory(){
+  invOpen=false;
+  document.getElementById('inventory').classList.remove('open');
+}
+function buildInventoryUI(){
+  const eGrid=document.getElementById('equip-grid');
+  eGrid.innerHTML='';
+  [{icon:'⛑',name:'Helmet'},{icon:'🥋',name:'Chest'},{icon:'👖',name:'Legs'},
+   {icon:'👞',name:'Boots'},{icon:'💍',name:'Ring'},{icon:'📿',name:'Necklace'},
+   {icon:'🧤',name:'Gloves'},{icon:'🎒',name:'Backpack'},{icon:'🗡',name:'Offhand'}
+  ].forEach(it=>{
+    const s=document.createElement('div');
+    s.className='inv-slot';s.textContent=it.icon;
+    addHover(s,it.name);eGrid.appendChild(s);
+  });
+  const iGrid=document.getElementById('item-grid');
+  iGrid.innerHTML='';
+  for(let i=0;i<18;i++){
+    const s=document.createElement('div');s.className='inv-slot';
+    if(i<INV_ITEMS.length){
+      const it=INV_ITEMS[i];s.textContent=it.icon;
+      if(it.stack>1){const c=document.createElement('span');c.className='icount';c.textContent=it.stack;s.appendChild(c);}
+      addHover(s,it.name);
+    }
+    iGrid.appendChild(s);
+  }
+  const hGrid=document.getElementById('hbar-grid');
+  hGrid.innerHTML='';
+  const hIcons=['🪓','⛏','🗡','🍖','🪨','🌿','🔦','🧱','🗺'];
+  const hNames=['Axe','Pickaxe','Sword','Food','Stone','Leaves','Torch','Brick','Map'];
+  hIcons.forEach((ic,i)=>{
+    const s=document.createElement('div');
+    s.className='inv-slot'+(i===pl.hotbar?' selected':'');
+    s.textContent=ic;addHover(s,hNames[i]);
+    s.onclick=()=>{setHotbar(i);document.querySelectorAll('#hbar-grid .inv-slot').forEach((x,j)=>x.classList.toggle('selected',j===i));};
+    hGrid.appendChild(s);
+  });
+}
+function addHover(el,name){
+  const tt=document.getElementById('inv-tooltip');
+  el.addEventListener('mouseenter',()=>{tt.textContent=name;tt.style.display='block';});
+  el.addEventListener('mouseleave',()=>{tt.style.display='none';});
+}
+
+// ── HUD ────────────────────────────────────────────────────────
+function updateHUD(){
+  if(inDungeon){
+    updateDungeonHUD();return;
+  }
+  const biome=worldGen.getBiome(Math.floor(pl.x),Math.floor(pl.z));
+  document.getElementById('coords').innerHTML=`X:${Math.floor(pl.x)} Y:${Math.floor(pl.y)} Z:${Math.floor(pl.z)}<br>Biome: ${biome.replace(/_/g,' ')}`;
+  document.getElementById('biome-pill').textContent=biome.replace(/_/g,' ');
+  const hpDiv=document.getElementById('hp-pips');hpDiv.innerHTML='';
+  for(let i=0;i<pl.maxHealth/2;i++){const p=document.createElement('div');p.className='pip '+(i*2<pl.health?'hp':'off');hpDiv.appendChild(p);}
+  const fpDiv=document.getElementById('food-pips');fpDiv.innerHTML='';
+  for(let i=0;i<pl.maxFood/2;i++){const p=document.createElement('div');p.className='pip '+(i*2<pl.food?'food':'off');fpDiv.appendChild(p);}
+  // Sky
+  const hour=Math.floor(dayTime*24);
+  document.getElementById('daynight').textContent=hour>=6&&hour<20?'☀️':'🌙';
+  const sunA=dayTime*Math.PI*2-Math.PI/2,sunY=Math.sin(sunA);
+  const skyCol=sunY>0.25?new THREE.Color(0x87ceeb):
+               sunY>-0.1?new THREE.Color().lerpColors(new THREE.Color(0x0a0a20),new THREE.Color(0xff6633),(sunY+0.1)/0.35):
+               new THREE.Color(0x05050e);
+  scene.background=skyCol;scene.fog.color.copy(skyCol);
+  // Compass
+  const deg=(((-pl.yaw)/(Math.PI*2)*360)+360)%360;
+  document.getElementById('compass').textContent=['N','NE','E','SE','S','SW','W','NW','N'][Math.round(deg/45)%8];
+  // Dungeon proximity / enter prompt
+  checkDungeonProximity();
+  updateWaypoint();
+  drawMinimap();
+}
+
+function updateDungeonHUD(){
+  const hpDiv=document.getElementById('hp-pips');hpDiv.innerHTML='';
+  for(let i=0;i<pl.maxHealth/2;i++){const p=document.createElement('div');p.className='pip '+(i*2<pl.health?'hp':'off');hpDiv.appendChild(p);}
+  // Crystal direction indicator
+  if(dungeonData){
+    const {crystalX,crystalZ,crystalY,W,D}=dungeonData;
+    const cx=crystalX-W/2,cz=crystalZ-D/2;
+    const dx=cx-pl.x,dz=cz-pl.z;
+    const dist=Math.round(Math.sqrt(dx*dx+dz*dz+(crystalY-pl.y)**2));
+    const angle=Math.atan2(dx,dz)-pl.yaw;
+    const arrow=['↑','↗','→','↘','↓','↙','←','↖','↑'][Math.round(((angle%(Math.PI*2)+Math.PI*2)%(Math.PI*2))/(Math.PI/4))];
+    document.getElementById('coords').innerHTML=
+      `Dungeon X:${Math.floor(pl.x)} Y:${Math.floor(pl.y)} Z:${Math.floor(pl.z)}<br>`+
+      `<span style="color:#ffd700">💎 CRYSTAL ${arrow} ${dist}m</span>`;
+  }
+  document.getElementById('biome-pill').textContent='⚔ DUNGEON';
+}
+
+// Detect nearby dungeon and set nearDungeonInfo
+function checkDungeonProximity(){
+  const pcx=Math.floor(pl.x/CHUNK_SIZE),pcz=Math.floor(pl.z/CHUNK_SIZE);
+  const dw=document.getElementById('dg-warn');
+  const ep=document.getElementById('enter-prompt');
+  nearDungeonInfo=null;
+  let closestDist=Infinity,closestInfo=null;
+  for(let dx=-4;dx<=4;dx++){
+    for(let dz=-4;dz<=4;dz++){
+      const dn=worldGen.dN.get((pcx+dx)/4,(pcz+dz)/4);
+      if(dn>0.70){
+        const tier=Math.max(1,Math.min(10,Math.ceil((dn-0.70)/0.030*10)));
+        const wx=(pcx+dx)*CHUNK_SIZE+7,wz=(pcz+dz)*CHUNK_SIZE+7;
+        const dist=Math.sqrt((wx-pl.x)**2+(wz-pl.z)**2);
+        if(dist<closestDist){
+          closestDist=dist;
+          const cd=worldGen.cache.get(chunkKey(pcx+dx,pcz+dz));
+          let wy=18;
+          if(cd){for(let y=MAX_Y;y>=1;y--){if(cd.data[IDX(7,7,y)]!==B.AIR){wy=y;break;}}}
+          closestInfo={wx,wz,wy,tier,dist};
+        }
+      }
+    }
+  }
+  if(closestInfo){
+    if(closestInfo.dist<120){
+      // Show dungeon warning
+      const col='#'+((DOOR_FRAME_COLORS[closestInfo.tier-1][0]).toString(16).padStart(6,'0'));
+      document.getElementById('dg-tier-txt').innerHTML=`<span style="color:${col}">⚠ DUNGEON TIER ${closestInfo.tier} — ${DOOR_NAMES[closestInfo.tier-1]}</span>`;
+      dw.classList.add('show');
+    } else {dw.classList.remove('show');}
+    if(closestInfo.dist<12){
+      // Show enter prompt
+      const col='#'+((DOOR_FRAME_COLORS[closestInfo.tier-1][0]).toString(16).padStart(6,'0'));
+      document.getElementById('ep-tier-txt').textContent=`TIER ${closestInfo.tier} — ${DOOR_NAMES[closestInfo.tier-1]}`;
+      document.getElementById('ep-tier-txt').style.color=col;
+      ep.classList.add('show');
+      nearDungeonInfo=closestInfo;
+    } else {ep.classList.remove('show');}
+  } else {dw.classList.remove('show');ep.classList.remove('show');}
+}
+
+function updateWaypoint(){
+  if(!spawnDungeon) return;
+  const dx=spawnDungeon.wx-pl.x,dz=spawnDungeon.wz-pl.z;
+  const dist=Math.sqrt(dx*dx+dz*dz);
+  const wpEl=document.getElementById('waypoint');
+  const beacon=document.getElementById('wp-beacon');
+  const tier=spawnDungeon.tier;
+  const col='#'+((DOOR_FRAME_COLORS[tier-1][0]).toString(16).padStart(6,'0'));
+  document.getElementById('wp-label').textContent=`SPAWN DUNGEON T${tier}`;
+  document.getElementById('wp-label').style.color=col;
+  document.getElementById('wp-dist').textContent=dist>10?Math.round(dist)+'m away':'YOU\'RE HERE';
+  document.getElementById('wp-dist').style.color=col;
+  document.getElementById('wp-arrow').style.color=col;
+  if(dist>10){
+    wpEl.classList.add('visible');
+    const worldAngle=Math.atan2(dx,dz);
+    const relAngle=worldAngle-pl.yaw;
+    document.getElementById('wp-arrow').style.transform=`rotate(${relAngle*(180/Math.PI)}deg)`;
+    const sx2=Math.sin(relAngle),sy2=-Math.cos(relAngle);
+    const margin=90,cx2=innerWidth/2,cy2=innerHeight/2;
+    const maxX=cx2-margin,maxY=cy2-margin;
+    const scale=Math.min(maxX/Math.abs(sx2||0.001),maxY/Math.abs(sy2||0.001));
+    wpEl.style.left=(cx2+sx2*Math.min(scale,maxX))+'px';
+    wpEl.style.top=(cy2+sy2*Math.min(scale,maxY))+'px';
+    // World-space beacon
+    const dungeonWorld=new THREE.Vector3(spawnDungeon.wx,spawnDungeon.wy+5,spawnDungeon.wz);
+    const proj=dungeonWorld.clone().project(camera);
+    if(proj.z<1&&proj.x>-0.95&&proj.x<0.95&&proj.y>-0.95&&proj.y<0.95){
+      beacon.style.display='block';
+      beacon.style.left=((proj.x*0.5+0.5)*innerWidth)+'px';
+      beacon.style.top=((-proj.y*0.5+0.5)*innerHeight)+'px';
+    } else {beacon.style.display='none';}
+  } else {wpEl.classList.remove('visible');beacon.style.display='none';}
+}
+
+function drawMinimap(){
+  if(!mmCtx) return;
+  const W=144,H=144,SC=2;
+  mmCtx.clearRect(0,0,W,H);
+  const bpx=Math.floor(pl.x),bpz=Math.floor(pl.z);
+  for(let dx=-W/(SC*2);dx<W/(SC*2);dx++){
+    for(let dz=-H/(SC*2);dz<H/(SC*2);dz++){
+      const wx=bpx+dx,wz=bpz+dz;
+      const biome=worldGen.getBiome(wx,wz);
+      const h=worldGen.surfaceH(wx,wz);
+      const br=0.55+h/MAX_Y*0.45;
+      let col;
+      switch(biome){
+        case'FOREST':    col=`hsl(120,${40*br}%,${22*br}%)`;break;
+        case'DESERT':    col=`hsl(45,${60*br}%,${45*br}%)`;break;
+        case'SNOW_PLAINS':case'TUNDRA':col=`hsl(200,15%,${65*br}%)`;break;
+        case'MOUNTAINS': col=`hsl(0,0%,${42*br}%)`;break;
+        case'RIVER':     col=`hsl(210,60%,${35*br}%)`;break;
+        case'JUNGLE':    col=`hsl(120,50%,${20*br}%)`;break;
+        case'VOID_EDGE': col='#080808';break;
+        default:         col=`hsl(90,${30*br}%,${28*br}%)`;
+      }
+      mmCtx.fillStyle=col;
+      mmCtx.fillRect(Math.floor(W/2+dx*SC),Math.floor(H/2+dz*SC),SC,SC);
+    }
+  }
+  // Dungeon dots
+  const pcx=Math.floor(pl.x/CHUNK_SIZE),pcz=Math.floor(pl.z/CHUNK_SIZE);
+  for(let dx=-CR_DIST;dx<=CR_DIST;dx++){
+    for(let dz=-CR_DIST;dz<=CR_DIST;dz++){
+      const dn=worldGen.dN.get((pcx+dx)/4,(pcz+dz)/4);
+      if(dn>0.70){
+        const tier=Math.max(1,Math.min(10,Math.ceil((dn-0.70)/0.030*10)));
+        const col='#'+DOOR_FRAME_COLORS[tier-1][0].toString(16).padStart(6,'0');
+        mmCtx.fillStyle=col;
+        mmCtx.fillRect(W/2+dx*CHUNK_SIZE*SC/CHUNK_SIZE-2,H/2+dz*CHUNK_SIZE*SC/CHUNK_SIZE-2,4,4);
+      }
+    }
+  }
+  // Player
+  mmCtx.fillStyle='#fff';mmCtx.fillRect(W/2-2,H/2-2,5,5);
+  // Spawn dungeon castle
+  if(spawnDungeon){
+    const sdx=(spawnDungeon.wx-bpx)*SC,sdz=(spawnDungeon.wz-bpz)*SC;
+    mmCtx.font='13px serif';mmCtx.textAlign='center';
+    mmCtx.fillText('🏰',W/2+sdx,H/2+sdz+5);
+    mmCtx.textAlign='left';
+  }
+}
+
+// ── Death ──────────────────────────────────────────────────────
+function die(){
+  pl.alive=false;
+  if(inDungeon) leaveDungeon();
+  document.getElementById('death-screen').style.display='flex';
+  document.exitPointerLock();
+}
+function respawn(){
+  pl.health=pl.maxHealth;pl.food=pl.maxFood;pl.alive=true;
+  pl.x=200;pl.z=200;pl.y=60;pl.vy=0;
+  document.getElementById('death-screen').style.display='none';
+}
+
+// ── Multiplayer ────────────────────────────────────────────────
+const remotePlayers=new Map();  // id → {x,y,z,lastSeen}
+const remMeshes=new Map();      // id → THREE.Mesh
+const PLAYER_TIMEOUT=3000;      // ms — remove player if silent this long
+let bc=null;
+
+function removeRemotePlayer(id){
+  if(remMeshes.has(id)){
+    const m=remMeshes.get(id);
+    scene.remove(m);m.geometry.dispose();m.material.dispose();
+    remMeshes.delete(id);
+  }
+  remotePlayers.delete(id);
+  refreshPlayerList();
+}
+
+function refreshPlayerList(){
+  document.getElementById('peer-list').innerHTML=
+    [...remotePlayers.keys()].map(k=>`🟢 ${k.slice(0,6)}`).join('<br>')||'Solo';
+}
+
+try{
+  bc=new BroadcastChannel('voxelrift_'+seed);
+
+  bc.onmessage=e=>{
+    const {id,x,y,z,leave}=e.data;
+    if(!id) return;
+    // Explicit leave message — remove immediately
+    if(leave){ removeRemotePlayer(id); return; }
+    // Update or create player entry
+    remotePlayers.set(id,{x,y,z,lastSeen:performance.now()});
+    if(!remMeshes.has(id)){
+      const m=new THREE.Mesh(
+        new THREE.BoxGeometry(0.7,1.8,0.7),
+        new THREE.MeshLambertMaterial({color:0xff5533})
+      );
+      if(scene) scene.add(m);
+      remMeshes.set(id,m);
+    }
+    remMeshes.get(id).position.set(x,y+0.9,z);
+    refreshPlayerList();
+  };
+}catch(e){}
+
+// Broadcast leave on tab close/refresh
+window.addEventListener('beforeunload',()=>{
+  bc?.postMessage({id:myId,leave:true});
+});
+
+// Prune stale players every second
+setInterval(()=>{
+  const now=performance.now();
+  for(const [id,data] of remotePlayers){
+    if(now-data.lastSeen>PLAYER_TIMEOUT) removeRemotePlayer(id);
+  }
+},1000);
+
+// ── Spawn dungeon guarantee ────────────────────────────────────
+function findOrPlaceSpawnDungeon(scx,scz){
+  let bestDist=Infinity,best=null;
+  for(let dx=-4;dx<=4;dx++){
+    for(let dz=-4;dz<=4;dz++){
+      const cx=scx+dx,cz=scz+dz;
+      const dn=worldGen.dN.get(cx/4,cz/4);
+      if(dn>0.70){
+        const wx=cx*CHUNK_SIZE+7,wz=cz*CHUNK_SIZE+7;
+        const dist=Math.sqrt((wx-pl.x)**2+(wz-pl.z)**2);
+        if(dist<bestDist){bestDist=dist;best={cx,cz,wx,wz,dn};}
+      }
+    }
+  }
+  if(best&&bestDist<=60){
+    const tier=Math.max(1,Math.min(10,Math.ceil((best.dn-0.70)/0.030*10)));
+    const cd=worldGen.cache.get(chunkKey(best.cx,best.cz));
+    let wy=18;
+    if(cd){for(let y=MAX_Y;y>=1;y--){if(cd.data[IDX(7,7,y)]!==B.AIR){wy=y;break;}}}
+    return {wx:best.wx,wz:best.wz,wy,tier};
+  }
+  // Force-place north of spawn
+  const fcx=scx,fcz=scz-2;
+  let fcd=worldGen.cache.get(chunkKey(fcx,fcz));
+  if(!fcd) fcd=worldGen.generateChunk(fcx,fcz);
+  worldGen._carveDungeon(fcd.data,fcx,fcz,1);
+  const wx=fcx*CHUNK_SIZE+7,wz=fcz*CHUNK_SIZE+7;
+  let wy=18;
+  for(let y=MAX_Y;y>=1;y--){if(fcd.data[IDX(7,7,y)]!==B.AIR){wy=y;break;}}
+  return {wx,wz,wy,tier:1};
+}
+
+// ── Game loop ──────────────────────────────────────────────────
+let lastT=performance.now();
+let chunkT=0,hudT=0,bcT=0;
+
+function loop(now){
+  requestAnimationFrame(loop);
+  const dt=Math.min((now-lastT)/1000,0.05);
+  lastT=now;frameN++;
+  if(!gameRunning)return;
+  dayTime=(dayTime+dt/1200)%1;
+  updatePhysics(dt);
+  if(inDungeon) checkCrystal();
+  chunkT+=dt;if(chunkT>0.08){updateChunks();chunkT=0;}
+  hudT+=dt;if(hudT>0.05){updateHUD();hudT=0;}
+  bcT+=dt;if(bcT>0.1){bc?.postMessage({id:myId,x:pl.x,y:pl.y,z:pl.z});bcT=0;}
+  if(frameN%400===0&&pl.food>0)pl.food--;
+  if(pl.food===0&&frameN%600===0&&pl.health>1)pl.health--;
+  renderer.render(scene,camera);
+}
+
+// ── Start game ─────────────────────────────────────────────────
+async function startGame(){
+  document.getElementById('menu').style.display='none';
+  document.getElementById('loading').style.display='flex';
+  await tick();
+  worldGen=new WorldGen(seed);
+  initThree();
+  mmCtx=document.getElementById('mmCanvas').getContext('2d');
+  pl.x=200;pl.z=200;
+  setLoad('GENERATING TERRAIN...',10);
+  const spawnR=8;
+  const scx=Math.floor(pl.x/CHUNK_SIZE),scz=Math.floor(pl.z/CHUNK_SIZE);
+  for(let dx=-spawnR;dx<=spawnR;dx++){
+    for(let dz=-spawnR;dz<=spawnR;dz++) worldGen.generateChunk(scx+dx,scz+dz);
+    setLoad('GENERATING TERRAIN...',10+((dx+spawnR)/(spawnR*2))*40);
+    if(dx%2===0) await tick();
+  }
+  setLoad('LOCATING SPAWN DUNGEON...',52);await tick();
+  spawnDungeon=findOrPlaceSpawnDungeon(scx,scz);
+  pl.y=worldGen.surfaceH(Math.floor(pl.x),Math.floor(pl.z))+3;
+  setLoad('BUILDING MESHES...',55);await tick();
+  for(let dx=-spawnR;dx<=spawnR;dx++){
+    for(let dz=-spawnR;dz<=spawnR;dz++){
+      const cx=scx+dx,cz=scz+dz,key=chunkKey(cx,cz);
+      if(!loadedChunks.has(key)){
+        const cd=worldGen.cache.get(key);
+        if(cd) loadedChunks.set(key,{cx,cz,meshes:ChunkMesher.build(cd,scene)});
+      }
+    }
+    setLoad('BUILDING MESHES...',55+((dx+spawnR)/(spawnR*2))*40);
+    if(dx%2===0) await tick();
+  }
+  setLoad('ENTERING WORLD...',100);
+  await new Promise(r=>setTimeout(r,350));
+  document.getElementById('loading').style.display='none';
+  document.getElementById('hud').style.display='block';
+  // Reset transition opacity
+  const tr=document.getElementById('transition');
+  tr.style.transition='none';tr.style.opacity='0';
+  gameRunning=true;
+  requestAnimationFrame(loop);
+  setTimeout(()=>canvas.requestPointerLock(),200);
+}
+
+function tick(){return new Promise(r=>setTimeout(r,0));}
+function setLoad(txt,pct){
+  document.getElementById('load-txt').textContent=txt;
+  document.getElementById('pfill').style.width=pct+'%';
+}
+
+window.addEventListener('load',async()=>{
+  setLoad('READY',100);
+  await new Promise(r=>setTimeout(r,500));
+  document.getElementById('loading').style.display='none';
+  document.getElementById('menu').style.display='flex';
+});
+</script>
+</body>
+</html>
